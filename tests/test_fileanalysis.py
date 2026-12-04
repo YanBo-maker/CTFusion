@@ -1512,16 +1512,49 @@ class ImagePanelSmokeTests(unittest.TestCase):
         window = MainWindow()
         try:
             panel = window.image_panel
+            # 确认「扩展分析」不再保留重复的「数据提取」子页签
+            sub_tabs = [
+                panel.image_analysis.tabs.tabText(i)
+                for i in range(panel.image_analysis.tabs.count())
+            ]
+            self.assertNotIn("数据提取", sub_tabs)
+
             with tempfile.TemporaryDirectory() as tmp:
                 path = os.path.join(tmp, "img.png")
                 with open(path, "wb") as f:
                     f.write(self._png_bytes())
                 panel.load_file(path)
-            panel.image_analysis._on_extract()
-            self.assertEqual(len(panel.image_analysis._extracted), 2)
-            self.assertTrue(panel.image_analysis.btn_save_extract.isEnabled())
+
+            # 在合并后的主 LSB 面板勾选 bit 0 + bit 1 并选择 BGR 通道顺序
+            panel.lsb_bit_checks[0].setChecked(True)
+            panel.lsb_bit_checks[1].setChecked(True)
+            bgr_idx = panel.lsb_channel.findText("BGR")
+            self.assertGreaterEqual(bgr_idx, 0)
+            panel.lsb_channel.setCurrentIndex(bgr_idx)
+            panel._on_extract()
+            self.assertEqual(len(panel._extracted), 12)
+            self.assertIn("BGR", panel.lsb_output.toPlainText())
+            self.assertIn("位 0,1", panel.lsb_output.toPlainText())
         finally:
             window.close()
+
+    def test_lsb_preview_handles_trailing_noise_and_deep_flag(self):
+        # 场景 1: 开头是明文 + \x00 + 大量随机不可见像素噪点,不应再退化丢失开头明文
+        noisy = b"Secret Hint: check png tail!\x00" + bytes(range(128, 256)) * 40
+        out1 = lsb.preview(noisy)
+        self.assertIn("开头有效文本", out1)
+        self.assertIn("Secret Hint: check png tail!", out1)
+
+        # 场景 2: Flag 藏在超过旧版 4000 字节截断线之后(例如偏移 6000 处),全量扫描应置顶揪出
+        deep = b"\x91\xfe\x00\xab" * 1500 + b"flag{deep_lsb_never_truncated}" + b"\x00\xff" * 200
+        out2 = lsb.preview(deep)
+        self.assertIn("flag{deep_lsb_never_truncated}", out2)
+
+        # 场景 3: 超过 4000 字节的长纯文本默认完整展示,不被截断在 4000 字节
+        long_txt = ("A" * 5200 + " flag{long_text_intact}").encode("utf-8")
+        out3 = lsb.preview(long_txt)
+        self.assertIn("flag{long_text_intact}", out3)
+        self.assertNotIn("已截断", out3)
 
     def test_audio_panel_lsb(self):
         window = MainWindow()

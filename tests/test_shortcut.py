@@ -14,12 +14,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 try:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QSettings, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from ui.main_window import MainWindow
 except ImportError:  # pragma: no cover
+    QSettings = None  # type: ignore[assignment]
     QApplication = None  # type: ignore[assignment]
     MainWindow = None  # type: ignore[assignment]
     QTest = None  # type: ignore[assignment]
@@ -33,12 +34,18 @@ class ShortcutTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self._sidebar_pref = QSettings("CTFusion", "CTFusion").value(
+            "ui/sidebar_visible", "true")
+        QSettings("CTFusion", "CTFusion").setValue("ui/sidebar_visible", "true")
         self.window = MainWindow()
         self.window.show()
         self.app.processEvents()
 
     def tearDown(self):
         self.window.close()
+        settings = QSettings("CTFusion", "CTFusion")
+        settings.setValue("ui/sidebar_visible", self._sidebar_pref)
+        settings.sync()
 
     def test_ctrl_f_opens_find_bar(self):
         self.window.tabs.setCurrentWidget(self.window.decoder_panel)

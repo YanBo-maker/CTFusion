@@ -51,6 +51,7 @@ from PySide6.QtWidgets import QApplication
 from core.version import __version__
 from ui import i18n
 from ui.main_window import MainWindow
+from ui.theme import apply_theme
 
 
 def resource_path(relative_path: str) -> Path:
@@ -149,6 +150,7 @@ def main() -> int:
     app.setApplicationName("CTFusion")
     app.setOrganizationName("CTFusion")
     app.setApplicationVersion(__version__)
+    apply_theme(app)
     i18n.initialize()
     icon_path = resource_path("assets/CTFusion.png")
     if icon_path.is_file():

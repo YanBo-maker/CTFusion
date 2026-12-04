@@ -72,5 +72,6 @@ def extract_lsb(data: bytes, channel: int = 0, bit: int = 0,
     return bytes(out)
 
 
-def preview(data: bytes, encoding: str = "auto", limit: int = 4000) -> str:
-    return lsb.preview(data, limit=limit, encoding=encoding)
+def preview(data: bytes, encoding: str = "auto",
+            limit: int = lsb.DEFAULT_PREVIEW_LIMIT, *, full: bool = False) -> str:
+    return lsb.preview(data, limit=limit, encoding=encoding, full=full)

@@ -8,6 +8,7 @@ from PySide6.QtCore import QBuffer, QIODevice, Qt, Signal
 from PySide6.QtGui import QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -26,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import fileparse
-from core import imagetools, lsb
+from core import imagetools, lsb, stegsolve
 from core.filetype import identify
 from ui.highlight import install_flag_highlighter, mark_item
 from ui.image_analysis_panel import ImageAnalysisPanel
@@ -98,7 +99,7 @@ class ImagePanel(QWidget):
         self.preview = QLabel("图片预览")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(260, 200)
-        self.preview.setStyleSheet("background:#1b1b1b;color:#888;")
+        self.preview.setStyleSheet("background:#0b0f14;color:#7d8aa0;border:1px solid #263040;")
         splitter.addWidget(self.preview)
 
         self.tabs = QTabWidget()
@@ -151,10 +152,30 @@ class ImagePanel(QWidget):
         self.btn_bitplane.clicked.connect(self._on_bitplane)
         bar.addWidget(self.btn_bitplane)
         self.btn_extract = QPushButton("提取 LSB 数据")
+        self.btn_extract.setProperty("primary", True)
         self.btn_extract.clicked.connect(self._on_extract)
         bar.addWidget(self.btn_extract)
         bar.addStretch()
         layout.addLayout(bar)
+
+        bit_bar = QHBoxLayout()
+        bit_bar.addWidget(QLabel("多 bit 组合:"))
+        self.lsb_bit_checks: list[QCheckBox] = []
+        for b_idx in range(8):
+            chk = QCheckBox(str(b_idx))
+            chk.setChecked(b_idx == 0)
+            chk.toggled.connect(self._update_capacity)
+            bit_bar.addWidget(chk)
+            self.lsb_bit_checks.append(chk)
+        self.lsb_bit.currentIndexChanged.connect(self._sync_single_bit_to_checks)
+        bit_bar.addSpacing(8)
+        bit_bar.addWidget(QLabel("多 bit 序:"))
+        self.lsb_plane_order = QComboBox()
+        self.lsb_plane_order.addItem("低位→高位", "low")
+        self.lsb_plane_order.addItem("高位→低位", "high")
+        bit_bar.addWidget(self.lsb_plane_order)
+        bit_bar.addStretch()
+        layout.addLayout(bit_bar)
 
         options = QHBoxLayout()
         options.addWidget(QLabel("起始像素:"))
@@ -199,12 +220,16 @@ class ImagePanel(QWidget):
         self.lsb_preview = QLabel("位平面预览")
         self.lsb_preview.setAlignment(Qt.AlignCenter)
         self.lsb_preview.setMinimumHeight(150)
-        self.lsb_preview.setStyleSheet("background:#1b1b1b;color:#888;")
+        self.lsb_preview.setStyleSheet("background:#0b0f14;color:#7d8aa0;border:1px solid #263040;")
         layout.addWidget(self.lsb_preview, 1)
 
         out_bar = QHBoxLayout()
         out_bar.addWidget(QLabel("提取结果:"))
         out_bar.addStretch()
+        self.lsb_full_check = QCheckBox("完整显示（不截断）")
+        self.lsb_full_check.setToolTip("展开完整提取文本与更大范围的 HexDump 预览（无需先导出文件）")
+        self.lsb_full_check.toggled.connect(self._render_lsb_extracted)
+        out_bar.addWidget(self.lsb_full_check)
         self.btn_save_lsb = QPushButton("保存提取数据…")
         self.btn_save_lsb.clicked.connect(self._on_save_lsb)
         out_bar.addWidget(self.btn_save_lsb)
@@ -238,10 +263,12 @@ class ImagePanel(QWidget):
         bar.addWidget(self.row_mode)
         bar.addWidget(QLabel("每行最多字节:"))
         self.row_max = QSpinBox()
-        self.row_max.setRange(32, 4096)
-        self.row_max.setValue(256)
+        self.row_max.setRange(0, 262144)
+        self.row_max.setSpecialValueText("全部")
+        self.row_max.setValue(0)
         bar.addWidget(self.row_max)
         self.btn_row_scan = QPushButton("扫描 LSB 行信息")
+        self.btn_row_scan.setProperty("primary", True)
         self.btn_row_scan.clicked.connect(self._on_row_scan)
         bar.addWidget(self.btn_row_scan)
         bar.addStretch()
@@ -435,7 +462,7 @@ class ImagePanel(QWidget):
 
         self.tool_preview = QLabel("通道 / 反色 / 直方图结果预览")
         self.tool_preview.setAlignment(Qt.AlignCenter)
-        self.tool_preview.setStyleSheet("background:#1b1b1b;color:#888;")
+        self.tool_preview.setStyleSheet("background:#0b0f14;color:#7d8aa0;border:1px solid #263040;")
         layout.addWidget(self.tool_preview, 1)
         self.tool_log = QPlainTextEdit()
         self.tool_log.setReadOnly(True)
@@ -521,7 +548,7 @@ class ImagePanel(QWidget):
         layout.addLayout(bar)
         self.frame_preview = QLabel("载入 GIF 后可逐帧查看")
         self.frame_preview.setAlignment(Qt.AlignCenter)
-        self.frame_preview.setStyleSheet("background:#1b1b1b;color:#888;")
+        self.frame_preview.setStyleSheet("background:#0b0f14;color:#7d8aa0;border:1px solid #263040;")
         layout.addWidget(self.frame_preview, 1)
         return page
 
@@ -671,8 +698,17 @@ class ImagePanel(QWidget):
         for index, name in enumerate(self._channel_names):
             self.lsb_channel.addItem(name, index)
         if self._channels == 4:
-            self.lsb_channel.addItem("RGB", (0, 1, 2))
-            self.lsb_channel.addItem("RGBA", (0, 1, 2, 3))
+            for label, order in (
+                ("RGB", (0, 1, 2)),
+                ("RGBA", (0, 1, 2, 3)),
+                ("BGR", (2, 1, 0)),
+                ("RBG", (0, 2, 1)),
+                ("GRB", (1, 0, 2)),
+                ("GBR", (1, 2, 0)),
+                ("BRG", (2, 0, 1)),
+                ("BGRA", (2, 1, 0, 3)),
+            ):
+                self.lsb_channel.addItem(label, order)
         elif self._channels > 1:
             self.lsb_channel.addItem("全部通道", tuple(range(self._channels)))
         if 0 <= old < self.lsb_channel.count():
@@ -688,6 +724,22 @@ class ImagePanel(QWidget):
             return [data]
         return [0]
 
+    def _sync_single_bit_to_checks(self, bit_index: int) -> None:
+        if not hasattr(self, "lsb_bit_checks"):
+            return
+        for idx, chk in enumerate(self.lsb_bit_checks):
+            chk.blockSignals(True)
+            chk.setChecked(idx == bit_index)
+            chk.blockSignals(False)
+        self._update_capacity()
+
+    def _selected_bits(self) -> list[int]:
+        if hasattr(self, "lsb_bit_checks"):
+            checked = [i for i, chk in enumerate(self.lsb_bit_checks) if chk.isChecked()]
+            if checked:
+                return checked
+        return [self.lsb_bit.currentIndex()]
+
     def _update_capacity(self) -> None:
         if not hasattr(self, "lsb_capacity"):
             return
@@ -695,12 +747,13 @@ class ImagePanel(QWidget):
             self.lsb_capacity.setText("单通道最低位容量:—")
             return
         channels = max(1, len(self._selected_channels()))
+        bits_count = max(1, len(self._selected_bits()))
         start = self.lsb_start.value() if hasattr(self, "lsb_start") else 0
         step = self.lsb_step.value() if hasattr(self, "lsb_step") else 1
         total_pixels = self._width * self._height
         usable = max(0, (total_pixels - min(start, total_pixels) + step - 1) // step)
-        capacity = usable * channels // 8
-        prefix = "所选通道" if channels > 1 else "单通道"
+        capacity = usable * channels * bits_count // 8
+        prefix = "所选通道" if (channels > 1 or bits_count > 1) else "单通道"
         self.lsb_capacity.setText(f"{prefix}最低位容量:{capacity:,} 字节")
 
     def _on_lsb_frame(self, index: int) -> None:
@@ -736,13 +789,14 @@ class ImagePanel(QWidget):
         if not self._pixels:
             return
         channels = self._selected_channels()
-        bit = self.lsb_bit.currentIndex()
+        bits = self._selected_bits()
         plane = bytearray(self._width * self._height)
         for channel in channels:
-            channel_plane = lsb.bit_plane(
-                self._pixels, self._channels, channel, bit)
-            for index, value in enumerate(channel_plane):
-                plane[index] |= value
+            for bit in bits:
+                channel_plane = lsb.bit_plane(
+                    self._pixels, self._channels, channel, bit)
+                for index, value in enumerate(channel_plane):
+                    plane[index] |= value
         image = QImage(bytes(plane), self._width, self._height,
                        self._width, QImage.Format_Grayscale8).copy()
         self.lsb_preview.setPixmap(_scaled_pixmap(image, self.lsb_preview))
@@ -751,21 +805,39 @@ class ImagePanel(QWidget):
         if not self._pixels:
             return
         channels = self._selected_channels()
-        bit = self.lsb_bit.currentIndex()
-        self._extracted = lsb.extract_bytes(
-            self._pixels, self._channels, channels[0], bit,
-            max_bytes=self.lsb_max.value(),
+        bits = self._selected_bits()
+        bit_set = set(bits)
+        selected_map = {ch: bit_set for ch in channels}
+        self._extracted = stegsolve.extract_selected(
+            self._pixels,
+            self._channels,
+            selected_map,
+            channels,
             bit_order=self.lsb_order.currentData() or "msb",
+            plane_order=self.lsb_plane_order.currentData() or "low",
+            max_bytes=self.lsb_max.value(),
             start_pixel=self.lsb_start.value(),
             pixel_step=self.lsb_step.value(),
-            channels_sel=channels,
+        )
+        self._on_bitplane()
+        self._render_lsb_extracted()
+
+    def _render_lsb_extracted(self) -> None:
+        if not self._extracted:
+            return
+        bits = self._selected_bits()
+        bit_desc = (
+            f"第 {bits[0]} 位"
+            if len(bits) == 1
+            else f"位 {','.join(str(b) for b in bits)} ({self.lsb_plane_order.currentText()})"
         )
         text = lsb.preview(
             self._extracted,
             encoding=self.lsb_encoding.currentData() or "auto",
+            full=self.lsb_full_check.isChecked(),
         )
         self.lsb_output.setPlainText(
-            f"通道 {self.lsb_channel.currentText()} / 第 {bit} 位 / "
+            f"通道 {self.lsb_channel.currentText()} / {bit_desc} / "
             f"{self.lsb_order.currentText()}\n\n{text}")
 
     def _on_save_lsb(self) -> None:

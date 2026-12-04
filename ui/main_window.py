@@ -6,6 +6,7 @@ from PySide6.QtCore import (
     QObject,
     QRunnable,
     QSettings,
+    QSize,
     QThreadPool,
     QTimer,
     Qt,
@@ -14,7 +15,9 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction,
+    QColor,
     QDesktopServices,
+    QFontMetrics,
     QKeySequence,
     QShortcut,
     QTextCursor,
@@ -48,6 +51,7 @@ from core import updater
 from core.filetype import identify
 from core.version import VERSION, __version__
 from ui import first_run, i18n, save_utils
+from ui.ai_panel import AiPanel
 from ui.audio_panel import AudioPanel
 from ui.code_panel import CodePanel
 from ui.decoder_panel import DecoderPanel
@@ -116,11 +120,13 @@ class MainWindow(QMainWindow):
         self.misc_panel = MiscPanel()
         self.jwt_panel = JwtPanel()
         self.code_panel = CodePanel()
+        self.ai_panel = AiPanel()
 
         for panel in (self.file_panel, self.image_panel,
                       self.audio_panel, self.zip_panel):
             panel.openRequested.connect(self.open_file)
         self.misc_panel.openFileRequested.connect(self.open_file)
+        self.decoder_panel.aiAnalyzeRequested.connect(self._send_to_ai_panel)
         self.image_panel.qrRequested.connect(self._open_qr_for_path)
         self.file_panel.pathChanged.connect(self._on_panel_path_changed)
         self.zip_panel.pathChanged.connect(self._on_panel_path_changed)
@@ -133,6 +139,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.misc_panel, "实用工具")
         self.tabs.addTab(self.jwt_panel, "JWT 解析")
         self.tabs.addTab(self.code_panel, "代码格式化")
+        self.tabs.addTab(self.ai_panel, "AI 研判")
         self.tabs.currentChanged.connect(self._sync_navigation)
 
         self.file_bar = QTabBar()
@@ -213,34 +220,26 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self) -> QWidget:
         sidebar = QWidget()
         sidebar.setObjectName("sidePanel")
-        sidebar.setFixedWidth(208)
-        sidebar.setStyleSheet(
-            "QWidget#sidePanel{background:#f7f8fa;"
-            "border:1px solid #e1e5eb;border-radius:10px;}")
+        sidebar.setFixedWidth(216)
         layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(6, 8, 6, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 12, 10, 12)
+        layout.setSpacing(6)
 
-        self.sidebar_title = QLabel("工具导航")
-        title_font = self.sidebar_title.font()
-        title_font.setBold(True)
-        title_font.setPointSize(max(10, title_font.pointSize() + 1))
-        self.sidebar_title.setFont(title_font)
-        self.sidebar_title.setContentsMargins(4, 0, 0, 2)
-        layout.addWidget(self.sidebar_title)
+        brand = QLabel("CTFusion")
+        brand.setObjectName("brand")
+        brand_sub = QLabel(f"v{__version__}  //  CTF toolkit")
+        brand_sub.setObjectName("brandSub")
+        layout.addWidget(brand)
+        layout.addWidget(brand_sub)
+
+        divider = QFrame()
+        divider.setObjectName("sideDivider")
+        divider.setFrameShape(QFrame.HLine)
+        layout.addWidget(divider)
 
         self.nav = QListWidget()
         self.nav.setObjectName("toolNavigation")
-        self.nav.setSpacing(2)
-        self.nav.setStyleSheet(
-            "QListWidget#toolNavigation{"
-            "background:transparent;border:none;padding:0;outline:0;}"
-            "QListWidget#toolNavigation::item{"
-            "padding:8px 10px;border-radius:6px;color:#2b2f36;}"
-            "QListWidget#toolNavigation::item:selected{"
-            "background:#dce8ff;color:#123f8f;font-weight:600;}"
-            "QListWidget#toolNavigation::item:hover{background:#e9eef7;}"
-        )
+        self.nav.setSpacing(1)
         self.nav.currentRowChanged.connect(self._on_navigation_changed)
 
         self._nav_group("文本处理")
@@ -258,6 +257,9 @@ class MainWindow(QMainWindow):
 
         self._nav_group("识别与转换")
         self._nav_item("实用工具", self.misc_panel)
+
+        self._nav_group("智能辅助")
+        self._nav_item("AI 研判", self.ai_panel)
         layout.addWidget(self.nav, 1)
 
         lang_row = QHBoxLayout()
@@ -309,13 +311,22 @@ class MainWindow(QMainWindow):
         self.btn_sidebar.setToolTip(i18n.tr(key))
 
     def _nav_group(self, label: str) -> None:
+        if self.nav.count() > 0:
+            spacer = QListWidgetItem("")
+            spacer.setFlags(Qt.NoItemFlags)
+            spacer.setSizeHint(QSize(0, 6))
+            self.nav.addItem(spacer)
         item = QListWidgetItem(label)
         item.setFlags(Qt.NoItemFlags)
         item.setData(Qt.UserRole + 100, label)
-        font = item.font()
+        font = self.nav.font()
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(max(8.0, font.pointSizeF() - 0.5))
         font.setBold(True)
         item.setFont(font)
-        item.setForeground(Qt.gray)
+        item.setForeground(QColor("#6e7f99"))
+        fm = QFontMetrics(font)
+        item.setSizeHint(QSize(0, fm.height() + 5))
         self.nav.addItem(item)
 
     def _nav_item(self, label: str, panel: QWidget) -> None:
@@ -325,6 +336,8 @@ class MainWindow(QMainWindow):
         item = QListWidgetItem(label)
         item.setData(Qt.UserRole, index)
         item.setData(Qt.UserRole + 100, label)
+        fm = QFontMetrics(self.nav.font())
+        item.setSizeHint(QSize(0, fm.height() + 11))
         self.nav.addItem(item)
 
     def _on_navigation_changed(self, row: int) -> None:
@@ -351,17 +364,14 @@ class MainWindow(QMainWindow):
         if index >= 0:
             self.tabs.setCurrentIndex(index)
 
+    def _send_to_ai_panel(self, source: str, context_text: str) -> None:
+        self.ai_panel.load_external_context(source, context_text)
+        self._show_panel(self.ai_panel)
+
     # ---------------- 查找栏 ----------------
     def _build_find_bar(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("findBar")
-        bar.setStyleSheet(
-            "QFrame#findBar{background:#eef4ff;border:1px solid #cfdcf5;"
-            "border-radius:9px;}"
-            "QFrame#findBar QLineEdit{background:#ffffff;"
-            "border:1px solid #b9c9e6;border-radius:5px;padding:5px 9px;}"
-            "QFrame#findBar QPushButton{padding:4px 10px;}"
-        )
         outer = QVBoxLayout(bar)
         outer.setContentsMargins(9, 6, 9, 6)
         outer.setSpacing(4)
@@ -393,6 +403,7 @@ class MainWindow(QMainWindow):
         outer.addLayout(row)
 
         self.find_status = QLabel("")
+        self.find_status.setObjectName("findStatus")
         self.find_status.setWordWrap(True)
         self.find_status.hide()
         outer.addWidget(self.find_status)
@@ -607,12 +618,12 @@ class MainWindow(QMainWindow):
             self.find_edit.setFocus()
 
     def _show_find_status(self, text: str, kind: str = "info") -> None:
-        colors = {"ok": "#166534", "warn": "#92400e", "info": "#1e3a8a"}
-        backgrounds = {"ok": "#f0fdf4", "warn": "#fffbeb", "info": "#eff6ff"}
-        self.find_status.setStyleSheet(
-            f"color:{colors.get(kind, colors['info'])};"
-            f"background:{backgrounds.get(kind, backgrounds['info'])};"
-            "border:1px solid #dbe4f0;border-radius:5px;padding:4px 7px;")
+        if kind not in ("ok", "warn", "info"):
+            kind = "info"
+        self.find_status.setProperty("kind", kind)
+        style = self.find_status.style()
+        style.unpolish(self.find_status)
+        style.polish(self.find_status)
         self.find_status.setText(text)
         self.find_status.show()
 
@@ -677,6 +688,9 @@ class MainWindow(QMainWindow):
             language_menu.addAction(action)
             self._lang_actions[code] = action
         settings_menu.addSeparator()
+        ai_cfg_action = QAction("AI 模型设置…", self)
+        ai_cfg_action.triggered.connect(lambda: self._show_panel(self.ai_panel))
+        settings_menu.addAction(ai_cfg_action)
         check_action = QAction("检查更新…", self)
         check_action.triggered.connect(lambda: self._check_updates(True))
         settings_menu.addAction(check_action)
