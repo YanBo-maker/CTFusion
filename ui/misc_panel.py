@@ -111,7 +111,7 @@ class QrScanTab(QWidget):
         self.preview = QLabel("拖入图片，或点击「打开图片…」\n也可以直接从剪贴板读取截图")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(260, 240)
-        self.preview.setStyleSheet("background:#1b1b1b;color:#888;")
+        self.preview.setStyleSheet("background:#0b0f14;color:#7d8aa0;border:1px solid #263040;")
         left_layout.addWidget(self.preview, 1)
         self.image_info = QLabel("")
         self.image_info.setWordWrap(True)
@@ -612,7 +612,7 @@ class DataFileTab(QWidget):
         self.decode_preview = QLabel("图片预览")
         self.decode_preview.setAlignment(Qt.AlignCenter)
         self.decode_preview.setMinimumSize(260, 220)
-        self.decode_preview.setStyleSheet("background:#1b1b1b;color:#888;")
+        self.decode_preview.setStyleSheet("background:#0b0f14;color:#7d8aa0;border:1px solid #263040;")
         splitter.addWidget(self.decode_preview)
 
         self.decode_details = QPlainTextEdit()

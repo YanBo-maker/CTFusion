@@ -384,9 +384,7 @@ class HexViewer(QWidget):
 
         self.search_hint = QLabel("")
         self.search_hint.setWordWrap(True)
-        self.search_hint.setStyleSheet(
-            "color:#92400e; background:#fffbeb; border:1px solid #fde68a;"
-            "border-radius:8px; padding:6px 10px;")
+        self.search_hint.setObjectName("hintBanner")
         self.search_hint.hide()
         layout.addWidget(self.search_hint)
 

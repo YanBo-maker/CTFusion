@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 import string
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -48,6 +48,8 @@ from ui.highlight import (
 class DecoderPanel(QWidget):
     """编码/解码工作台:手动选算法 + 一键智能识别。"""
 
+    aiAnalyzeRequested = Signal(str, str)
+
     def __init__(self) -> None:
         super().__init__()
         self._param_edits: dict[str, QWidget] = {}
@@ -77,10 +79,15 @@ class DecoderPanel(QWidget):
         self.btn_encode = QPushButton("编码 ▶")
         self.btn_decode = QPushButton("◀ 解码")
         self.btn_smart = QPushButton("一键智能解码")
+        self.btn_ai = QPushButton("AI 辅助破译")
+        self.btn_smart.setProperty("primary", True)
+        self.btn_ai.setProperty("variant", "ai")
+        self.btn_ai.setToolTip("将当前输入与已知密钥/码表线索送入「AI 研判」页签进行多步工具破译")
         self.btn_encode.clicked.connect(self._on_encode)
         self.btn_decode.clicked.connect(self._on_decode)
         self.btn_smart.clicked.connect(self._on_smart)
-        for b in (self.btn_encode, self.btn_decode, self.btn_smart):
+        self.btn_ai.clicked.connect(self._on_ai_assist)
+        for b in (self.btn_encode, self.btn_decode, self.btn_smart, self.btn_ai):
             top.addWidget(b)
         top.addStretch()
         layout.addLayout(top)
@@ -433,6 +440,23 @@ class DecoderPanel(QWidget):
             self._info("未能识别出有效编码。\n可尝试手动选择算法,或检查输入是否完整。")
             return
         self._render_smart_hits()
+
+    def _on_ai_assist(self) -> None:
+        text = self._get_input()
+        if text is None:
+            return
+        hints: list[str] = []
+        if self.key_edit.text().strip():
+            hints.append(f"已知/疑似密钥: {self.key_edit.text().strip()}")
+        if self.iv_edit.text().strip():
+            hints.append(f"已知 IV: {self.iv_edit.text().strip()}")
+        if self.alphabet_edit.text().strip():
+            hints.append(f"自定义字母表线索: {self.alphabet_edit.text().strip()}")
+        parts = ["请调用 CTFusion 本地编解码与乱码修复工具破译以下内容："]
+        if hints:
+            parts.append("附加线索：" + "；".join(hints))
+        parts.append(f"密文：\n{text}")
+        self.aiAnalyzeRequested.emit("文本编解码", "\n".join(parts))
 
     def _render_smart_hits(self, _index: int = -1) -> None:
         self.result_tree.clear()

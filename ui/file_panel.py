@@ -52,7 +52,7 @@ class EntropyPlot(QWidget):
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#1b1b1b"))
+        painter.fillRect(self.rect(), QColor("#0b0f14"))
         if not self._blocks:
             painter.setPen(QColor("#888888"))
             painter.drawText(self.rect(), Qt.AlignCenter, "无数据")

@@ -17,11 +17,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 try:
+    from PySide6.QtCore import QSettings
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from ui.main_window import MainWindow
 except ImportError:  # pragma: no cover
+    QSettings = None  # type: ignore[assignment]
     QApplication = None  # type: ignore[assignment]
     MainWindow = None  # type: ignore[assignment]
     QTest = None  # type: ignore[assignment]
@@ -34,6 +36,10 @@ class FindBarTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        # 侧边栏显示状态会写入真实注册表，测试前后必须还原，否则会污染用户设置。
+        self._sidebar_pref = QSettings("CTFusion", "CTFusion").value(
+            "ui/sidebar_visible", "true")
+        QSettings("CTFusion", "CTFusion").setValue("ui/sidebar_visible", "true")
         self.window = MainWindow()
         self.window.show()
         self.app.processEvents()
@@ -41,6 +47,9 @@ class FindBarTests(unittest.TestCase):
     def tearDown(self):
         self.window.set_language("zh_CN")
         self.window.close()
+        settings = QSettings("CTFusion", "CTFusion")
+        settings.setValue("ui/sidebar_visible", self._sidebar_pref)
+        settings.sync()
 
     def test_sidebar_toggle(self):
         self.assertTrue(self.window.sidebar.isVisible())

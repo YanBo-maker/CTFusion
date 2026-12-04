@@ -7,6 +7,7 @@ import os
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -79,8 +80,12 @@ class AudioPanel(QWidget):
         self.max_spin.setSpecialValueText("全部")
         opts.addWidget(self.max_spin)
         self.btn_extract = QPushButton("提取 LSB")
+        self.btn_extract.setProperty("primary", True)
         self.btn_extract.clicked.connect(self._on_extract)
         opts.addWidget(self.btn_extract)
+        self.full_check = QCheckBox("完整显示（不截断）")
+        self.full_check.toggled.connect(self._render_extracted)
+        opts.addWidget(self.full_check)
         self.btn_save = QPushButton("保存…")
         self.btn_save.clicked.connect(self._on_save)
         self.btn_save.setEnabled(False)
@@ -171,11 +176,18 @@ class AudioPanel(QWidget):
             bit_order=self.order_combo.currentData() or "msb",
             max_bytes=self.max_spin.value(),
         )
-        self.output.setPlainText(audio.preview(self._extracted))
+        self._render_extracted()
         self.status.setText(
             f"通道 {self.channel_combo.currentText()} / 第 {self.bit_combo.currentIndex()} 位 / "
             f"{self.order_combo.currentText()} / 共 {len(self._extracted):,} 字节")
         self.btn_save.setEnabled(bool(self._extracted))
+
+    def _render_extracted(self) -> None:
+        if not self._extracted:
+            return
+        self.output.setPlainText(
+            audio.preview(self._extracted, full=self.full_check.isChecked())
+        )
 
     def _on_save(self) -> None:
         if not self._extracted:

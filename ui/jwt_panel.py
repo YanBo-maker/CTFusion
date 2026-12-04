@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import jwt_tool
+from ui.theme import DANGER, MUTED, OK
 
 
 def _text_edit(placeholder: str, read_only: bool = False) -> QPlainTextEdit:
@@ -127,7 +128,7 @@ class JwtPanel(QWidget):
 
     def _set_status(self, text: str, ok: bool | None = None) -> None:
         self.status.setText(text)
-        color = "#888" if ok is None else ("#0a7a3d" if ok else "#b42318")
+        color = MUTED if ok is None else (OK if ok else DANGER)
         self.status.setStyleSheet(f"color:{color};")
 
     def _on_clear(self) -> None:
