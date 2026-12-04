@@ -42,7 +42,7 @@ def maybe_show(parent: QWidget | None) -> bool:
         "「仍要运行」即可，之后运行同一个程序不会再拦截。\n"
         "3. 保存位置、权限选择和界面语言都会被记住，不会每次运行都询问。\n"
         "4. 「帮助 → 保存权限自检」可以检查每个目录能否写入；如果仍失败，"
-        "请把 CTFusion v2.3.1.exe 加入 360 / 电脑管家 的信任区。"))
+        "请把 CTFusion v2.3.2.exe 加入 360 / 电脑管家 的信任区。"))
     box.addButton(i18n.tr("知道了"), QMessageBox.AcceptRole)
     box.exec()
     mark_shown()

@@ -93,7 +93,7 @@ def _self_test() -> int:
     if not qr_ok:
         print("ERROR: QR self-test failed")
         return 1
-    if updater.parse_version("v2.3.1") != (2, 3, 1):
+    if updater.parse_version("v2.3.2") != (2, 3, 2):
         print("ERROR: version parser failed")
         return 1
     if not updater.check_for_update((2, 2, 0)).ignored:

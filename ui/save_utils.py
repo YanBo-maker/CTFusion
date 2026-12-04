@@ -534,7 +534,7 @@ def write_many(parent: QWidget | None,
             i18n.tr("有 {count} 个文件无法写入目标文件夹。\n\n"
                     "如果不是文件夹权限问题，通常是 360、电脑管家、火绒等"
                     "安全软件的「文档保护」拦截了本程序。\n"
-                    "请把 CTFusion v2.3.1.exe 加入安全软件的信任区 / 白名单，"
+                    "请把 CTFusion v2.3.2.exe 加入安全软件的信任区 / 白名单，"
                     "之后普通权限就能保存，不需要管理员。\n\n"
                     "保存日志：{log}").format(
                         count=len(denied), log=log_file()))

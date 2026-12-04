@@ -162,13 +162,13 @@ _EN: dict[str, str] = {
     "有 {count} 个文件无法写入目标文件夹。\n\n"
     "如果不是文件夹权限问题，通常是 360、电脑管家、火绒等"
     "安全软件的「文档保护」拦截了本程序。\n"
-    "请把 CTFusion v2.3.1.exe 加入安全软件的信任区 / 白名单，"
+    "请把 CTFusion v2.3.2.exe 加入安全软件的信任区 / 白名单，"
     "之后普通权限就能保存，不需要管理员。\n\n"
     "保存日志：{log}":
         "{count} files could not be written to the target folder.\n\n"
         "If this is not a folder permission issue, security software such as "
         "360, PC Manager or Huorong is blocking this app via its document "
-        "protection.\nAdd CTFusion v2.3.1.exe to that software's trust list; "
+        "protection.\nAdd CTFusion v2.3.2.exe to that software's trust list; "
         "after that, saving works with normal rights and no administrator is "
         "needed.\n\nSave log: {log}",
     "有 {count} 个文件无法写入目标文件夹（权限不足）。\n"
