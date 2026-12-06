@@ -206,8 +206,11 @@ class HexTableModel(QAbstractTableModel):
         if role == Qt.BackgroundRole and index.column() == 2 and has_flag(
                 "".join(chr(b) if 32 <= b <= 126 else "." for b in chunk)):
             return QColor("#6f5200")
+        if role == Qt.ForegroundRole and index.column() == 2 and has_flag(
+                "".join(chr(b) if 32 <= b <= 126 else "." for b in chunk)):
+            return QColor("#fff1a8")
         if role == Qt.ForegroundRole and index.column() == 0:
-            return QColor("#7a7a7a")
+            return QColor("#8b9bb4")
         # 不要返回独立的 QFont("Consolas") as FontRole:它的默认字号
         # 可能和表格字号不同,导致绘制宽度与命中测试/选区计算不一致。
         return None
@@ -277,12 +280,45 @@ class HexDelegate(QStyledItemDelegate):
                     width = metrics.horizontalAdvance(text[pos])
                     painter.fillRect(QRect(x, y0, width, height), color)
 
-        # 鼠标拖选:先铺半透明蓝,再叠搜索命中黄;两者可同时看见。
-        fill_positions(selected, QColor(37, 99, 235, 90))
+        # 鼠标拖选:先铺半透明青蓝,再叠搜索命中琥珀黄;按字节背景分别设置高对比字色,
+        # 避免深色主题下整行未命中字节被 #111111 涂成“黑底黑字”。
+        fill_positions(selected, QColor(56, 189, 248, 95))
         fill_positions(matched, QColor("#ffd54f"))
-        painter.setPen(QColor("#111111"))
-        painter.drawText(opt.rect.adjusted(_TEXT_MARGIN, 0, -_TEXT_MARGIN, 0),
-                         Qt.AlignVCenter, text)
+
+        text_rect = opt.rect.adjusted(_TEXT_MARGIN, 0, -_TEXT_MARGIN, 0)
+        painter.setPen(opt.palette.color(QPalette.Text))
+        painter.drawText(text_rect, Qt.AlignVCenter, text)
+
+        def draw_byte_glyphs(positions: set[int], pen_color: QColor) -> None:
+            if not positions:
+                return
+            painter.setPen(pen_color)
+            if index.column() == 1:
+                for pos in positions:
+                    start = pos * 3
+                    if start >= len(text):
+                        continue
+                    x = x0 + metrics.horizontalAdvance(text[:start])
+                    width = metrics.horizontalAdvance(text[start:start + 2])
+                    painter.drawText(
+                        QRect(x, y0, width, height),
+                        Qt.AlignVCenter | Qt.AlignLeft,
+                        text[start:start + 2],
+                    )
+            else:
+                for pos in positions:
+                    if pos >= len(text):
+                        continue
+                    x = x0 + metrics.horizontalAdvance(text[:pos])
+                    width = metrics.horizontalAdvance(text[pos])
+                    painter.drawText(
+                        QRect(x, y0, width, height),
+                        Qt.AlignVCenter | Qt.AlignLeft,
+                        text[pos],
+                    )
+
+        draw_byte_glyphs(selected - matched, QColor("#ffffff"))
+        draw_byte_glyphs(matched, QColor("#111111"))
         painter.restore()
 
 

@@ -35,6 +35,10 @@ class ThemeTests(unittest.TestCase):
         leftovers = re.findall(r"\$[A-Za-z0-9_]+", qss)
         self.assertEqual(leftovers, [])
         self.assertIn(theme.TOKENS["accent"], qss)
+        # 确保全局及输入/菜单/表格控件显式锁定前景色,防止浅色系统下出现黑底黑字
+        self.assertIn(f"QWidget {{ color:{theme.TOKENS['text']}; }}", qss)
+        self.assertIn("QMenu {", qss)
+        self.assertIn("QCheckBox::indicator:checked", qss)
 
     def test_classic_env_disables_theme(self) -> None:
         with patch.dict(os.environ, {"CTFUSION_THEME": "classic"}):
