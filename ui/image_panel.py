@@ -265,7 +265,7 @@ class ImagePanel(QWidget):
         self.row_max = QSpinBox()
         self.row_max.setRange(0, 262144)
         self.row_max.setSpecialValueText("全部")
-        self.row_max.setValue(0)
+        self.row_max.setValue(2048)
         bar.addWidget(self.row_max)
         self.btn_row_scan = QPushButton("扫描 LSB 行信息")
         self.btn_row_scan.setProperty("primary", True)
