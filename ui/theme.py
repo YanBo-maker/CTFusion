@@ -12,14 +12,16 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
+import sys
 import tempfile
 from pathlib import Path
 from string import Template
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QPainter, QPalette, QPen
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 TOKENS: dict[str, str] = {
     # 底色层级：窗口 < 面板 < 输入框 < 悬停 < 按下
@@ -250,17 +252,33 @@ def theme_enabled() -> bool:
     return os.environ.get("CTFUSION_THEME", "").strip().lower() != "classic"
 
 
+def apply_dark_titlebar(window: QWidget) -> None:
+    """仅将指定顶层窗口的 Windows 原生标题栏设为暗色。
+
+    注意：绝不能在浅色 Windows 系统上调用全局 `QStyleHints.setColorScheme(Dark)`，
+    否则会向进程注入 Win32 `ForceDark`，导致「打开文件 / 另存为」系统原生文件对话框
+    （ExplorerFrame.dll）出现黑底黑字、文件名完全看不见的底层兼容问题。
+    """
+    if sys.platform != "win32" or not theme_enabled():
+        return
+    if QApplication.platformName() == "offscreen":
+        return
+    try:
+        hwnd = int(window.winId())
+        value = ctypes.c_int(1)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Windows 10 20H1+ / Windows 11)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd, 20, ctypes.byref(value), ctypes.sizeof(value)
+        )
+    except Exception:
+        pass
+
+
 def apply_theme(app: QApplication) -> bool:
     """应用暗色主题；返回是否已启用。"""
     if not theme_enabled():
         return False
     app.setStyle("Fusion")
-    hints = app.styleHints()
-    if hasattr(hints, "setColorScheme"):  # Qt 6.8+：让 Windows 原生标题栏也变暗
-        try:
-            hints.setColorScheme(Qt.ColorScheme.Dark)
-        except Exception:
-            pass
     app.setPalette(build_palette())
     families = set(QFontDatabase.families())
     for name in ("Microsoft YaHei UI", "Segoe UI"):

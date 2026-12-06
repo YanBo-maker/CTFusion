@@ -51,7 +51,7 @@ from PySide6.QtWidgets import QApplication
 from core.version import __version__
 from ui import i18n
 from ui.main_window import MainWindow
-from ui.theme import apply_theme
+from ui.theme import apply_dark_titlebar, apply_theme
 
 
 def resource_path(relative_path: str) -> Path:
@@ -156,6 +156,7 @@ def main() -> int:
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
     window = MainWindow()
+    apply_dark_titlebar(window)
     window.show()
     return app.exec()
 
